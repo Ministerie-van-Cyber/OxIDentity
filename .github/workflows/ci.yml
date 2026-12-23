@@ -1,0 +1,69 @@
+name: CI
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux packages
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libpcsclite-dev
+      - run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked -- --nocapture
+        timeout-minutes: 30
+      - run: cargo build --release --locked -p oxidentity
+      - name: Collect
+        shell: bash
+        run: |
+          mkdir dist
+          cp README.md dist/
+          case "$RUNNER_OS" in
+            Windows) cp target/release/oxidentity.exe target/release/oxidentity-cli.exe install.ps1 dist/ ;;
+            Linux) cp target/release/oxidentity target/release/oxidentity-cli install.sh dist/ ;;
+            macOS) cp target/release/oxidentity target/release/oxidentity-cli dist/ ;;
+          esac
+      - name: Try the Linux installer
+        if: runner.os == 'Linux'
+        run: |
+          bash dist/install.sh -y
+          ~/.local/bin/oxidentity-cli printers
+          file ~/.local/share/icons/hicolor/256x256/apps/oxidentity.png | grep 'PNG image'
+          bash dist/install.sh -y --uninstall
+          test ! -e ~/.local/bin/oxidentity
+      - name: Try the Windows installer
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $before = [Environment]::GetEnvironmentVariable("Path", "User")
+          powershell -ExecutionPolicy Bypass -File dist\install.ps1
+          if ($LASTEXITCODE -ne 0) { throw "install failed" }
+          $dir = "$env:LOCALAPPDATA\Programs\OxIDentity"
+          & "$dir\oxidentity-cli.exe" printers
+          if ($LASTEXITCODE -ne 0) { throw "cli failed" }
+          if (-not (Test-Path "$([Environment]::GetFolderPath('Programs'))\OxIDentity.lnk")) { throw "no shortcut" }
+          $open = (Get-Item "HKCU:\Software\Classes\OxIDentity.Design\shell\open\command").GetValue("")
+          if ($open -notlike "*oxidentity.exe*%1*") { throw "no file type: $open" }
+          if ([Environment]::GetEnvironmentVariable("Path", "User") -notlike "*OxIDentity*") { throw "not in PATH" }
+          powershell -ExecutionPolicy Bypass -File "$dir\install.ps1" -Uninstall
+          if ($LASTEXITCODE -ne 0) { throw "uninstall failed" }
+          if (Test-Path $dir) { throw "folder still there" }
+          $after = [Environment]::GetEnvironmentVariable("Path", "User")
+          if ("$after".TrimEnd(";") -ne "$before".TrimEnd(";")) { throw "PATH changed: $before -> $after" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OxIDentity-${{ runner.os }}
+          if-no-files-found: error
+          path: dist

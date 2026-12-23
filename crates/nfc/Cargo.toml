@@ -1,0 +1,9 @@
+[package]
+name = "oxidentity-nfc"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+oxidentity-lang.workspace = true
+thiserror.workspace = true
+pcsc = "2.9"

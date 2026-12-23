@@ -1,0 +1,4 @@
+[package]
+name = "oxidentity-lang"
+version.workspace = true
+edition.workspace = true
