@@ -30,6 +30,7 @@ impl Template {
 pub const TEMPLATES: &[Template] = &[
     Template { nl: "Leeg liggend", en: "Blank landscape", build: || blank(false) },
     Template { nl: "Leeg staand", en: "Blank portrait", build: || blank(true) },
+    Template { nl: "Personeelspas", en: "Staff card", build: personnel },
     Template { nl: "Toegangspas staand", en: "Access card, portrait", build: access },
     Template { nl: "Bezoekerspas", en: "Visitor card", build: visitor },
     Template { nl: "Schoolpas", en: "Student card", build: student },
@@ -193,6 +194,24 @@ fn parking() -> Project {
     finish("Parkeerkaart", p, &["Naam", "Kenteken", "Geldig tot", "Nummer"])
 }
 
+// A plain staff card for the public edition. The private edition has its own
+// `Personeelspas` (the Ministry "Medewerker" card) in `private.rs` instead.
+fn personnel() -> Project {
+    let blue = Color::hex(0x24506E);
+    let mut p = blank(false);
+    p.front.elements = vec![
+        rect("Kop", (0.0, 0.0, 85.6, 15.0), Fill::Gradient { from: blue, to: Color::hex(0x3E7CA6), angle: 60.0 }, 0.0),
+        text("Titel", (5.0, 4.0, 60.0, 8.0), "PERSONEELSPAS", 13.0, true, Color::WHITE, Left),
+        photo((6.0, 21.0, 24.0, 30.0), 1.5, false, None),
+        text("Naam", (34.0, 21.0, 47.0, 8.0), "{Naam}", 15.0, true, INK, Left),
+        text("Functie", (34.0, 29.5, 47.0, 5.5), "{Functie}", 10.0, false, SOFT, Left),
+        text("Afdeling", (34.0, 35.0, 47.0, 5.5), "{Afdeling}", 10.0, false, SOFT, Left),
+        text("Dienstnr.", (34.0, 44.0, 47.0, 5.0), "{Dienstnr.}", 10.0, true, INK, Left),
+        code("Barcode", (6.0, 46.0, 24.0, 6.0), Symbology::Code128, "{Dienstnr.}"),
+    ];
+    finish("Personeelspas", p, &["Naam", "Functie", "Afdeling", "Dienstnr.", "Foto"])
+}
+
 // ------------------------------------------------------ Ministry of Cyber
 
 // ------------------------------------------------------------- English
@@ -204,6 +223,9 @@ const ENGLISH: &[(&str, &str)] = &[
     ("Nummer", "Number"),
     ("Foto", "Photo"),
     ("Afdeling", "Department"),
+    ("Functie", "Position"),
+    ("Dienstnr.", "Staff no."),
+    ("PERSONEELSPAS", "STAFF CARD"),
     ("Zone", "Zone"),
     ("Bedrijf", "Company"),
     ("Contactpersoon", "Contact"),

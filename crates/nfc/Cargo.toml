@@ -2,6 +2,7 @@
 name = "oxidentity-nfc"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 oxidentity-lang.workspace = true
