@@ -98,6 +98,12 @@ install_packages() {
     if ask "Pakketten installeren (wachtwoord nodig): ${p[*]}?" "Install packages (needs your password): ${p[*]}?"; then
       root pacman -S --needed --noconfirm "${p[@]}"
     fi
+  elif have zypper; then
+    p=(pcsc-lite pcsc-ccid pcsc-tools cups-client libxkbcommon-x11-0 Mesa-libGL1 xdg-desktop-portal)
+    if [ "$BUILD" = 1 ]; then p+=(gcc pkg-config pcsc-lite-devel curl); fi
+    if ask "Pakketten installeren (wachtwoord nodig): ${p[*]}?" "Install packages (needs your password): ${p[*]}?"; then
+      root zypper install -y "${p[@]}"
+    fi
   else
     t "Onbekende pakketbeheerder. Nodig zijn: PC/SC (pcscd + ccid, voor coderen), pcsc-tools, CUPS-client, OpenGL en libxkbcommon-x11." \
       "Unknown package manager. Needed are: PC/SC (pcscd + ccid, for encoding), pcsc-tools, the CUPS client, OpenGL and libxkbcommon-x11."
