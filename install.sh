@@ -77,7 +77,7 @@ fi
 install_packages() {
   local p=() missing=()
   if have apt-get; then
-    p=(pcscd libccid libpcsclite1 cups-client libxkbcommon-x11-0 libgl1 xdg-desktop-portal)
+    p=(pcscd libccid libpcsclite1 pcsc-tools cups-client libxkbcommon-x11-0 libgl1 xdg-desktop-portal)
     if [ "$BUILD" = 1 ]; then p+=(build-essential pkg-config libpcsclite-dev curl); fi
     for x in "${p[@]}"; do
       [ "$(dpkg-query -W -f='${db:Status-Status}' "$x" 2>/dev/null || true)" = installed ] || missing+=("$x")
@@ -87,20 +87,20 @@ install_packages() {
       root apt-get update -q && root apt-get install -y "${missing[@]}"
     fi
   elif have dnf; then
-    p=(pcsc-lite ccid cups-client libxkbcommon-x11 mesa-libGL xdg-desktop-portal)
+    p=(pcsc-lite ccid pcsc-tools cups-client libxkbcommon-x11 mesa-libGL xdg-desktop-portal)
     if [ "$BUILD" = 1 ]; then p+=(gcc pkgconf pcsc-lite-devel curl); fi
     if ask "Pakketten installeren (wachtwoord nodig): ${p[*]}?" "Install packages (needs your password): ${p[*]}?"; then
       root dnf install -y "${p[@]}"
     fi
   elif have pacman; then
-    p=(pcsclite ccid cups libxkbcommon-x11 mesa xdg-desktop-portal)
+    p=(pcsclite ccid pcsc-tools cups libxkbcommon-x11 mesa xdg-desktop-portal)
     if [ "$BUILD" = 1 ]; then p+=(base-devel curl); fi
     if ask "Pakketten installeren (wachtwoord nodig): ${p[*]}?" "Install packages (needs your password): ${p[*]}?"; then
       root pacman -S --needed --noconfirm "${p[@]}"
     fi
   else
-    t "Onbekende pakketbeheerder. Nodig zijn: PC/SC (pcscd), CUPS-client, OpenGL en libxkbcommon-x11." \
-      "Unknown package manager. Needed are: PC/SC (pcscd), the CUPS client, OpenGL and libxkbcommon-x11."
+    t "Onbekende pakketbeheerder. Nodig zijn: PC/SC (pcscd + ccid, voor coderen), pcsc-tools, CUPS-client, OpenGL en libxkbcommon-x11." \
+      "Unknown package manager. Needed are: PC/SC (pcscd + ccid, for encoding), pcsc-tools, the CUPS client, OpenGL and libxkbcommon-x11."
   fi
 }
 if [ "$PACKAGES" = 1 ]; then
