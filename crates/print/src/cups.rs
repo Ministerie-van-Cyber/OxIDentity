@@ -147,6 +147,21 @@ fn for_evolis(printer: &str, job: &Job, known: &[DriverOption]) -> Result<(Vec<P
     Ok((pages, opts))
 }
 
+/// Whether the chosen paper, or else the default one, is taller than it is wide.
+/// Lines look like `*PaperDimension CR80/CR80 card: "153.0 243.0"`.
+fn portrait_paper(ppd: &str, size: Option<&str>) -> bool {
+    let default = || ppd.lines().find_map(|l| l.strip_prefix("*DefaultPageSize:")).map(str::trim);
+    let Some(size) = size.or_else(default) else { return false };
+    ppd.lines()
+        .filter_map(|l| l.strip_prefix("*PaperDimension ")?.split_once(':'))
+        .find(|(name, _)| name.split('/').next().is_some_and(|n| n.trim() == size))
+        .and_then(|(_, v)| {
+            let mut n = v.trim().trim_matches('"').split_whitespace().map(|n| n.parse::<f32>().ok());
+            Some(n.next()?? < n.next()??)
+        })
+        .unwrap_or(false)
+}
+
 pub fn native_dialog(_: &str, _: &mut DriverSettings) -> Result<()> {
     Err(Error::Msg(
         l("Stel de printer in met de opties hieronder.", "Set up the printer with the options below.").into(),
@@ -188,6 +203,15 @@ pub fn print(printer: &str, job: &Job) -> Result<()> {
         let two = job.pages.len() > 1;
         c.args(["-o", if two { "sides=two-sided-long-edge" } else { "sides=one-sided" }]);
     }
+    if cfg!(target_os = "macos") && !set.keys().any(|k| k == "orientation-requested" || k == "landscape") {
+        // macOS does not turn a landscape page by itself: it cuts off what does
+        // not fit on the portrait card of the driver.
+        let size = set.get("PageSize").or_else(|| set.get("media")).map(String::as_str);
+        let ppd = std::fs::read(format!("/etc/cups/ppd/{printer}.ppd")).unwrap_or_default();
+        if first.w_mm > first.h_mm && portrait_paper(&String::from_utf8_lossy(&ppd), size) {
+            c.args(["-o", "orientation-requested=4"]);
+        }
+    }
     for (k, v) in
         set.iter().filter(|(k, _)| !varnish.iter().any(|(o, _)| o == *k)).chain(varnish.iter().map(|(k, v)| (k, v)))
     {
@@ -208,6 +232,17 @@ mod tests {
             assert_eq!(parse_dpi(s), Some(d), "{s}");
         }
         assert_eq!(parse_dpi("Normal"), None);
+    }
+
+    #[test]
+    fn paper_direction() {
+        let ppd = "*DefaultPageSize: 1XCR80\n*PaperDimension 1XCR80:\t\t\"153.0 243.0\"\n\
+                   *PaperDimension Wide/Wide card: \"243 153\"\n";
+        assert!(portrait_paper(ppd, None));
+        assert!(portrait_paper(ppd, Some("1XCR80")));
+        assert!(!portrait_paper(ppd, Some("Wide")));
+        assert!(!portrait_paper(ppd, Some("Unknown")));
+        assert!(!portrait_paper("", None));
     }
 
     #[test]
