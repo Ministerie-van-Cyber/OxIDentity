@@ -147,6 +147,14 @@ fn for_evolis(printer: &str, job: &Job, known: &[DriverOption]) -> Result<(Vec<P
     Ok((pages, opts))
 }
 
+/// The Magicard driver does not use `sides`: it has an option of its own, which
+/// is front only by default.
+fn magicard_sides(known: &[DriverOption], set: &BTreeMap<String, String>, pages: usize) -> Option<String> {
+    let o = known.iter().find(|o| o.key == "UTDuplex")?;
+    let choice = o.choices.iter().find(|c| c.ends_with(if pages > 1 { "Both" } else { "Front" }))?;
+    (!set.contains_key("UTDuplex")).then(|| format!("UTDuplex={choice}"))
+}
+
 /// Whether the chosen paper, or else the default one, is taller than it is wide.
 /// Lines look like `*PaperDimension CR80/CR80 card: "153.0 243.0"`.
 fn portrait_paper(ppd: &str, size: Option<&str>) -> bool {
@@ -203,6 +211,9 @@ pub fn print(printer: &str, job: &Job) -> Result<()> {
         let two = job.pages.len() > 1;
         c.args(["-o", if two { "sides=two-sided-long-edge" } else { "sides=one-sided" }]);
     }
+    if let Some(o) = magicard_sides(&known, set, job.pages.len()) {
+        c.args(["-o", &o]);
+    }
     if cfg!(target_os = "macos") && !set.keys().any(|k| k == "orientation-requested" || k == "landscape") {
         // macOS does not turn a landscape page by itself: it cuts off what does
         // not fit on the portrait card of the driver.
@@ -232,6 +243,17 @@ mod tests {
             assert_eq!(parse_dpi(s), Some(d), "{s}");
         }
         assert_eq!(parse_dpi("Normal"), None);
+    }
+
+    #[test]
+    fn magicard_prints_the_back() {
+        let known = parse_options("UTDuplex/Duplex printing: *0Front 1Both 2Back\n");
+        let mut set = BTreeMap::new();
+        assert_eq!(magicard_sides(&known, &set, 2).as_deref(), Some("UTDuplex=1Both"));
+        assert_eq!(magicard_sides(&known, &set, 1).as_deref(), Some("UTDuplex=0Front"));
+        assert_eq!(magicard_sides(&[], &set, 2), None);
+        set.insert("UTDuplex".into(), "2Back".into());
+        assert_eq!(magicard_sides(&known, &set, 1), None);
     }
 
     #[test]
