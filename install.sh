@@ -31,8 +31,8 @@ ask() {
 root() { if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
 
 if [ "$(uname -s)" != Linux ]; then
-  t "Dit script is voor Linux. Voor Windows is er install.ps1; op macOS: cargo run --release -p oxidentity" \
-    "This script is for Linux. For Windows there is install.ps1; on macOS: cargo run --release -p oxidentity"
+  t "Dit script is voor Linux. Op macOS: bash install-mac.sh. Op Windows: install.ps1." \
+    "This script is for Linux. On macOS use install-mac.sh, on Windows install.ps1."
   exit 1
 fi
 

@@ -24,11 +24,12 @@ Download de kant-en-klare versie bij de laatste geslaagde run onder **Actions > 
 | Systeem | Opdracht |
 |---|---|
 | Linux | `bash install.sh` |
+| macOS | `bash install-mac.sh` |
 | Windows (PowerShell) | `powershell -ExecutionPolicy Bypass -File .\install.ps1` |
 
-OxIDentity staat daarna in het programmamenu en opent `.roest`-bestanden met een dubbelklik. Weer verwijderen: `bash install.sh --uninstall`, of op Windows via *Geïnstalleerde apps*. Ontwerpen en instellingen blijven staan.
+OxIDentity staat daarna in het programmamenu (op macOS in *Programma's*) en opent `.roest`-bestanden met een dubbelklik. Weer verwijderen: `bash install.sh --uninstall` (macOS: `bash install-mac.sh --uninstall`), of op Windows via *Geïnstalleerde apps*. Ontwerpen en instellingen blijven staan.
 
-Vanuit de broncode werken dezelfde scripts ook; ze bouwen OxIDentity dan eerst. Op een Raspberry Pi of ander arm64-systeem met Linux is dat de manier, want daarvoor is er geen kant-en-klare versie. Op macOS, of zonder installeren: `cargo run --release -p oxidentity`.
+Vanuit de broncode werken dezelfde scripts ook; ze bouwen OxIDentity dan eerst. Op een Raspberry Pi of ander arm64-systeem met Linux is dat de manier, want daarvoor is er geen kant-en-klare versie. Zonder installeren starten kan altijd: `cargo run --release -p oxidentity`.
 
 ## Printers
 
