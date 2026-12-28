@@ -2170,6 +2170,7 @@ dependencies = [
  "csv",
  "encoding_rs",
  "flate2",
+ "getrandom",
  "image",
  "oxidentity-lang",
  "roxmltree",

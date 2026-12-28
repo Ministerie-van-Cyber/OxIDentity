@@ -10,7 +10,7 @@
 - **Meerdere sjablonen per project**: één project kan verschillende soorten passen bevatten, bijvoorbeeld een toegangspas én een bezoekerspas. Elk sjabloon heeft zijn eigen ontwerp, velden, personen en printgeschiedenis. Wisselen gaat met de balk bovenaan; met *Dit sjabloon…* neemt u personen over van een ander sjabloon (velden met dezelfde naam worden gevuld).
 - **Projecten**: het startscherm toont uw projecten met een plaatje, het aantal kaarten en hoeveel er geprint zijn. U zoekt er op naam of chipnummer door alle projecten tegelijk.
 - **Kaarten bijhouden**: per kaart ziet u wanneer en hoe vaak die geprint is. U print met één keuze alleen wat nog niet geprint is.
-- **Gegevens**: Excel of CSV inlezen, foto's worden op bestandsnaam gekoppeld. Velden zoals `{Voornaam}` worden per pas ingevuld.
+- **Gegevens**: Excel of CSV inlezen, foto's worden op bestandsnaam gekoppeld. Velden zoals `{Voornaam}` worden per pas ingevuld. Een kolom kan ook zelf willekeurige nummers uitdelen: klik op de kolomnaam en kies *Willekeurig nummer*. Een pas houdt zijn nummer.
 - **Printen**: kaartprinters via hun driver, gewone printers (meerdere kaarten per A4), PDF en PNG.
 - **Chip**: MIFARE Classic, Ultralight, NTAG en NFC-inhoud op ISO 14443-4-kaarten, via elke PC/SC-lezer.
 - **Delen**: *Bestand > Ontwerp delen zonder gegevens* maakt een bestand zonder personen en hun foto's.

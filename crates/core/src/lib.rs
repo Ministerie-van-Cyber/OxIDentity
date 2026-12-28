@@ -11,6 +11,7 @@ pub mod fields;
 pub mod file;
 pub mod model;
 pub mod pdf;
+pub mod random;
 pub mod render;
 pub mod sheet;
 pub mod templates;

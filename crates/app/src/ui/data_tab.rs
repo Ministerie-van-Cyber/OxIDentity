@@ -53,6 +53,7 @@ impl App {
             ));
             self.project.fields.extend(absent);
         }
+        self.project.fill_random();
         self.tab = Tab::Data;
         self.message = Some((l("Gegevens geïmporteerd", "Data imported").into(), m));
     }
@@ -68,6 +69,7 @@ impl App {
                 }
                 if ui.button(l("+ Kaart", "+ Card")).clicked() {
                     self.project.records.push(self.project.fields.iter().map(|f| (f.clone(), String::new())).collect());
+                    self.project.fill_random();
                     self.record = self.project.records.len() - 1;
                 }
                 if ui
@@ -173,6 +175,7 @@ impl App {
         fields.push(track::PRINTED_FIELD.into());
         let mut photo = None;
         let mut drop_col = None;
+        let mut fill = false;
         egui::ScrollArea::horizontal().show(ui, |ui| {
             TableBuilder::new(ui)
                 .striped(true)
@@ -206,9 +209,36 @@ impl App {
                                 ));
                                 return;
                             }
-                            ui.menu_button(bold(f, 14.0), |ui| {
+                            let stay = egui::containers::menu::MenuConfig::new()
+                                .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside);
+                            egui::containers::menu::MenuButton::new(bold(f, 14.0)).config(stay).ui(ui, |ui| {
+                                let mut on = self.project.random.contains_key(f);
+                                if ui
+                                    .checkbox(&mut on, l("Willekeurig nummer", "Random number"))
+                                    .on_hover_text(l(
+                                        "Elke kaart zonder nummer krijgt er een, dat daarna hetzelfde blijft.",
+                                        "Every card without a number gets one, which then stays the same.",
+                                    ))
+                                    .changed()
+                                {
+                                    if on {
+                                        self.project.random.insert(f.clone(), oxidentity_core::random::PATTERN.into());
+                                    } else {
+                                        self.project.random.remove(f);
+                                    }
+                                }
+                                if let Some(p) = self.project.random.get_mut(f) {
+                                    ui.add(egui::TextEdit::singleline(p).desired_width(170.0));
+                                    hint(ui, l("Elk # wordt een cijfer.", "Every # becomes a digit."));
+                                    if ui.button(l("Lege kaarten vullen", "Fill empty cards")).clicked() {
+                                        fill = true;
+                                        ui.close();
+                                    }
+                                }
+                                ui.separator();
                                 if ui.button(l("Kolom verwijderen", "Delete column")).clicked() {
                                     drop_col = Some(f.clone());
+                                    ui.close();
                                 }
                             });
                         });
@@ -267,7 +297,11 @@ impl App {
                     });
                 });
         });
+        if fill {
+            self.project.fill_random();
+        }
         if let Some(c) = drop_col {
+            self.project.random.remove(&c);
             self.project.fields.retain(|f| *f != c);
             for r in &mut self.project.records {
                 r.remove(&c);

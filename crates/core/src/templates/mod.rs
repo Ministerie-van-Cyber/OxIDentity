@@ -310,6 +310,13 @@ fn translate(p: &mut Project, missing: &mut dyn FnMut(&str)) {
         }
     };
     p.fields.iter_mut().for_each(&mut whole);
+    p.random = std::mem::take(&mut p.random)
+        .into_iter()
+        .map(|(mut f, pattern)| {
+            whole(&mut f);
+            (f, pattern)
+        })
+        .collect();
     for e in std::iter::once(&mut p.front).chain(p.back.as_mut()).flat_map(|s| &mut s.elements) {
         whole(&mut e.name);
         match &mut e.kind {

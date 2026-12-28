@@ -84,6 +84,9 @@ pub struct Project {
     pub back: Option<Side>,
     /// Column names, in display order.
     pub fields: Vec<String>,
+    /// Columns that get a random number, with its pattern: `#` is a digit.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub random: BTreeMap<String, String>,
     pub records: Vec<Record>,
     pub chip: ChipProgram,
     /// Magnetic stripe track templates (ISO tracks 1, 2 and 3).
@@ -101,6 +104,7 @@ impl Default for Project {
             front: Side::default(),
             back: None,
             fields: vec![],
+            random: BTreeMap::new(),
             records: vec![],
             chip: ChipProgram::default(),
             mag: Default::default(),
