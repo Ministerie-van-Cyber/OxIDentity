@@ -155,6 +155,23 @@ fn magicard_sides(known: &[DriverOption], set: &BTreeMap<String, String>, pages:
     (!set.contains_key("UTDuplex")).then(|| format!("UTDuplex={choice}"))
 }
 
+/// What the Evolis driver has to print on each side, which depends on the ribbon.
+/// Its own default is black on both sides. Older drivers do not use `sides` and
+/// have one option that also turns two-sided printing on.
+fn evolis_sides(known: &[DriverOption], set: &BTreeMap<String, String>, pages: usize) -> Option<String> {
+    let o = known.iter().find(|o| o.key == "GDuplexType" || o.key == "GDuplexMode")?;
+    let ribbon = known.iter().find(|o| o.key == "GRibbonType")?;
+    let ribbon = set.get("GRibbonType").unwrap_or(&ribbon.default);
+    let choice = match ribbon.strip_prefix("RC_") {
+        _ if pages < 2 => "SIMPLEX",
+        // A second black panel, as in YMCKOK, is for the back.
+        Some(panels) if panels.contains("OK") => "DUPLEX_CM",
+        Some(_) => "DUPLEX_CC",
+        None => "DUPLEX_MM",
+    };
+    (!set.contains_key(&o.key) && o.choices.iter().any(|c| c == choice)).then(|| format!("{}={choice}", o.key))
+}
+
 /// Whether the chosen paper, or else the default one, is taller than it is wide.
 /// Lines look like `*PaperDimension CR80/CR80 card: "153.0 243.0"`.
 fn portrait_paper(ppd: &str, size: Option<&str>) -> bool {
@@ -211,7 +228,7 @@ pub fn print(printer: &str, job: &Job) -> Result<()> {
         let two = job.pages.len() > 1;
         c.args(["-o", if two { "sides=two-sided-long-edge" } else { "sides=one-sided" }]);
     }
-    if let Some(o) = magicard_sides(&known, set, job.pages.len()) {
+    for o in [magicard_sides, evolis_sides].iter().filter_map(|f| f(&known, set, job.pages.len())) {
         c.args(["-o", &o]);
     }
     if cfg!(target_os = "macos") && !set.keys().any(|k| k == "orientation-requested" || k == "landscape") {
@@ -254,6 +271,31 @@ mod tests {
         assert_eq!(magicard_sides(&[], &set, 2), None);
         set.insert("UTDuplex".into(), "2Back".into());
         assert_eq!(magicard_sides(&known, &set, 1), None);
+    }
+
+    #[test]
+    fn evolis_prints_the_back_in_color() {
+        let ribbons = "GRibbonType/Ribbon Type: *RC_YMCKO RC_YMCKOS RC_YMCKOK RC_YMCKOKOS RM_KBLACK\n";
+        let new =
+            parse_options(&format!("{ribbons}GDuplexType/Duplex Type: DUPLEX_CC DUPLEX_CM *DUPLEX_MM DUPLEX_MC\n"));
+        let mut set = BTreeMap::new();
+        assert_eq!(evolis_sides(&new, &set, 2).as_deref(), Some("GDuplexType=DUPLEX_CC"));
+        assert_eq!(evolis_sides(&new, &set, 1), None);
+        for (ribbon, sides) in [("RC_YMCKOS", "CC"), ("RC_YMCKOK", "CM"), ("RC_YMCKOKOS", "CM"), ("RM_KBLACK", "MM")] {
+            set.insert("GRibbonType".into(), ribbon.into());
+            assert_eq!(evolis_sides(&new, &set, 2), Some(format!("GDuplexType=DUPLEX_{sides}")), "{ribbon}");
+        }
+        set.insert("GDuplexType".into(), "DUPLEX_MC".into());
+        assert_eq!(evolis_sides(&new, &set, 2), None);
+
+        let set = BTreeMap::new();
+        let old = parse_options(&format!("{ribbons}GDuplexMode/Duplex Mode: *SIMPLEX DUPLEX_CC DUPLEX_CM DUPLEX_MM\n"));
+        assert_eq!(evolis_sides(&old, &set, 2).as_deref(), Some("GDuplexMode=DUPLEX_CC"));
+        assert_eq!(evolis_sides(&old, &set, 1).as_deref(), Some("GDuplexMode=SIMPLEX"));
+        // The Zenius prints one side.
+        let zenius = parse_options(&format!("{ribbons}GDuplexMode/Duplex Mode: *SIMPLEX\n"));
+        assert_eq!(evolis_sides(&zenius, &set, 2), None);
+        assert_eq!(evolis_sides(&[], &set, 2), None);
     }
 
     #[test]
