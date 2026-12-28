@@ -165,6 +165,7 @@ impl App {
 
     fn copy_people(&mut self, from: usize) {
         let (n, fields) = data::copy_people(&self.cards[from].project, &mut self.project);
+        self.project.fill_random();
         let text = if fields.is_empty() {
             l(
                 "Deze sjablonen hebben geen velden met dezelfde naam. Geef bij Gegevens een kolom dezelfde naam in beide sjablonen.",
