@@ -46,12 +46,11 @@ fn upright(p: &Pixmap, (w_mm, h_mm): (f32, f32)) -> Option<Pixmap> {
     if !fits(w_mm.max(h_mm), long) || !fits(w_mm.min(h_mm), short) {
         return None;
     }
-    let dots = |mm: f32| (mm * p.width() as f32 / w_mm).round() as u32;
-    Some(if w_mm > h_mm {
-        quarter_turns(grow(p, dots(long), dots(short)), 3)
-    } else {
-        grow(p, dots(short), dots(long))
-    })
+    // Each edge has its own scale: a card is a whole number of dots, and the
+    // rounding of the short edge is a dot too many on the long one.
+    let (w, h) = if w_mm > h_mm { (long, short) } else { (short, long) };
+    let p = grow(p, (w * p.width() as f32 / w_mm).round() as u32, (h * p.height() as f32 / h_mm).round() as u32);
+    Some(if w_mm > h_mm { quarter_turns(p, 3) } else { p })
 }
 
 pub fn sheet(p: &Page) -> Option<Page> {
@@ -150,6 +149,15 @@ mod tests {
         let turned = pattern(&card(), size, true).unwrap();
         // Both the order of the rows and the dots within them turn around.
         assert_eq!((turned[12 + 647 * 128], turned[12 + 647 * 128 + 126], turned[12]), (0, 0xFF, 0xFF));
+    }
+
+    #[test]
+    fn upright_card_keeps_its_pattern() {
+        let mask = quarter_turns(card(), 1);
+        assert_eq!((mask.width(), mask.height()), (638, 1011));
+        assert!(pattern(&mask, (53.98, 85.6), false).is_some());
+        let s = sheet(&Page { pix: mask, w_mm: 53.98, h_mm: 85.6 }).unwrap();
+        assert_eq!((s.pix.width(), s.pix.height()), (648, 1016));
     }
 
     #[test]
