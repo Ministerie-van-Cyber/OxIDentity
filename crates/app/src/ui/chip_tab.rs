@@ -4,8 +4,8 @@ use super::*;
 use oxidentity_app::chip;
 use oxidentity_lang::{l, tr};
 use oxidentity_nfc::{
-    Access, Card, DEFAULT_KEY, Error as NfcError, Fill, Key as CardKey, KeyType, Transport, WELL_KNOWN, hex, parse_hex,
-    parse_key, reader::Readers, sim::Sim,
+    Access, Card, DEFAULT_KEY, Error as NfcError, Fill, Key as CardKey, KeyType, Transport, WELL_KNOWN, flipper::Dump,
+    hex, parse_hex, parse_key, reader::Readers, sim::Sim,
 };
 use std::sync::{
     Arc,
@@ -297,6 +297,66 @@ impl App {
         .show(ui, |ui| self.keys_ui(ui, ready));
         egui::CollapsingHeader::new(l("Een gekraakte kaart weer bruikbaar maken", "Make a cracked card usable again"))
             .show(ui, |ui| self.reset_ui(ui, ready));
+        egui::CollapsingHeader::new(l("Flipper Zero (.nfc-bestand)", "Flipper Zero (.nfc file)"))
+            .show(ui, |ui| self.flipper_ui(ui));
+    }
+
+    /// A Flipper Zero cannot be driven as a PC/SC reader, so cards travel to and
+    /// from it as `.nfc` files instead.
+    fn flipper_ui(&mut self, ui: &mut egui::Ui) {
+        hint(
+            ui,
+            l(
+                "De Flipper is geen pc-lezer. Wissel kaarten uit via .nfc-bestanden: lees een kaart met de Flipper en open het bestand hier, of maak hier een bestand en schrijf het met de Flipper naar een kaart.",
+                "The Flipper is not a pc reader. Exchange cards through .nfc files: read a card with the Flipper and open the file here, or make a file here and write it to a card with the Flipper.",
+            ),
+        );
+        ui.horizontal(|ui| {
+            if ui.button(l("Bestand openen…", "Open file…")).clicked() {
+                self.flipper_open();
+            }
+            if ui.button(l("NFC-inhoud opslaan…", "Save NFC content…")).clicked() {
+                self.flipper_save();
+            }
+        });
+    }
+
+    fn flipper_open(&mut self) {
+        let Some(p) = rfd::FileDialog::new().add_filter("Flipper NFC", &["nfc"]).pick_file() else { return };
+        match std::fs::read_to_string(&p)
+            .map_err(|e| e.to_string())
+            .and_then(|t| Dump::parse(&t).map_err(|e| e.to_string()))
+        {
+            Ok(d) => {
+                self.chip.content = d.describe();
+                self.chip.writable = None;
+                self.chip.crackable = false;
+            }
+            Err(e) => self.error(e),
+        }
+    }
+
+    fn flipper_save(&mut self) {
+        let msg = match chip::ndef_message(&self.project, self.project.records.first(), 1) {
+            Ok(Some(m)) => m,
+            Ok(None) => {
+                return self.error(l(
+                    "Dit ontwerp heeft geen NFC-inhoud. Stel die eerst in bij \"Wat er op de chip komt\".",
+                    "This design has no NFC content. Set it first under \"What goes on the chip\".",
+                ));
+            }
+            Err(e) => return self.error(e),
+        };
+        let d = match Dump::from_ndef(&msg) {
+            Ok(d) => d,
+            Err(e) => return self.error(e),
+        };
+        let name = if self.project.name.is_empty() { "kaart" } else { &self.project.name };
+        if let Some(path) = save_dialog("Flipper NFC", "nfc", name)
+            && let Err(e) = std::fs::write(&path, d.to_text())
+        {
+            self.error(e);
+        }
     }
 
     fn read_card(&mut self) {

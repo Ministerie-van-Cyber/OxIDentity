@@ -12,6 +12,8 @@ Gebruik:
   oxidentity-cli lezers                                 kaartlezers tonen
   oxidentity-cli lees                                   kaart op de eerste lezer uitlezen
   oxidentity-cli inspect  <bestand.bm>                  structuur tonen, zonder persoonsgegevens
+  oxidentity-cli flipper lees <bestand.nfc>             Flipper .nfc-bestand tonen
+  oxidentity-cli flipper ndef <ontwerp> <uit.nfc>       NFC-inhoud als Flipper .nfc-bestand
   oxidentity-cli import   <bestand.bm|zip|xml> <uit.roest>
   oxidentity-cli pdf      <ontwerp> <uit.pdf>  [opties]
   oxidentity-cli vel      <ontwerp> <uit.pdf>  [opties]  meerdere kaarten per A4
@@ -30,6 +32,8 @@ Usage:
   oxidentity-cli readers                              list card readers
   oxidentity-cli read                                 read the card on the first reader
   oxidentity-cli inspect  <file.bm>                   show the structure, without personal data
+  oxidentity-cli flipper read <file.nfc>              show a Flipper .nfc file
+  oxidentity-cli flipper ndef <design> <out.nfc>      NFC content as a Flipper .nfc file
   oxidentity-cli import   <file.bm|zip|xml> <out.roest>
   oxidentity-cli pdf      <design> <out.pdf>  [options]
   oxidentity-cli sheet    <design> <out.pdf>  [options]  several cards per A4
@@ -103,6 +107,34 @@ fn run() -> Result<(), String> {
         }
         ["inspect", f] => {
             println!("{}", badgemaker::inspect(Path::new(f)).map_err(|e| s(&e))?);
+            Ok(())
+        }
+        ["flipper", "lees" | "read", f] => {
+            let t = std::fs::read_to_string(f).map_err(|e| s(&e))?;
+            print!("{}", oxidentity_nfc::flipper::Dump::parse(&t).map_err(|e| s(&e))?.describe());
+            Ok(())
+        }
+        ["flipper", "ndef", design, out] => {
+            let cards = file::load(Path::new(design)).map_err(|e| s(&e))?.cards;
+            let p = match &template {
+                Some(t) => cards
+                    .into_iter()
+                    .find(|c| c.name.to_lowercase() == t.to_lowercase())
+                    .ok_or_else(|| l("Dit sjabloon is er niet", "There is no such template").to_string())?,
+                None if cards.len() == 1 => cards.into_iter().next().unwrap(),
+                None => {
+                    return Err(l(
+                        "Dit project heeft meer sjablonen. Kies er een met --sjabloon.",
+                        "This project holds several templates. Choose one with --template.",
+                    )
+                    .into());
+                }
+            };
+            let msg = chip::ndef_message(&p, p.records.first(), 1)?
+                .ok_or_else(|| l("Dit ontwerp heeft geen NFC-inhoud", "This design has no NFC content").to_string())?;
+            let d = oxidentity_nfc::flipper::Dump::from_ndef(&msg).map_err(|e| s(&e))?;
+            std::fs::write(out, d.to_text()).map_err(|e| s(&e))?;
+            println!("{}", tr!("{out} geschreven", "{out} written"));
             Ok(())
         }
         ["import", f, out] => {

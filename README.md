@@ -77,6 +77,15 @@ Coderen gebeurt met een losse lezer, of met een encoder in de printer als die al
 
 Zonder lezer uitproberen: start met `OXID_SIM=1`, dan verschijnt er een gesimuleerde kaart.
 
+### Flipper Zero (.nfc-bestanden)
+
+Een Flipper Zero is geen pc-lezer: de computer kan er geen kaarten mee uitlezen of beschrijven. Wel wisselt OxIDentity kaarten met de Flipper uit via `.nfc`-bestanden. Bij *Chip*, onder *Flipper Zero*:
+
+- **Bestand openen** — toont een `.nfc`-bestand dat je met de Flipper hebt gescand (type, serienummer, NFC-inhoud en blokken).
+- **NFC-inhoud opslaan** — schrijft de NFC-inhoud van je ontwerp weg als `.nfc`-bestand. Kopieer dat naar de Flipper (`/ext/nfc`) en schrijf het daar naar een kaart.
+
+Op de opdrachtregel: `oxidentity-cli flipper lees kaart.nfc` toont een bestand, `oxidentity-cli flipper ndef ontwerp.roest kaart.nfc` maakt er een uit een ontwerp.
+
 ### Opstartscherm
 
 Bij het starten verschijnt meteen een laadscherm met het logo van OxIDentity, zodat de app nooit lijkt vast te lopen terwijl de lettertypen laden. Die laden intussen op de achtergrond.

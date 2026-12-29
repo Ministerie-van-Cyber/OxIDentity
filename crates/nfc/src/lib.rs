@@ -5,6 +5,7 @@
 //! * ISO 14443-4 cards with an NDEF application (DESFire, NTAG 424): NDEF
 
 use oxidentity_lang::{l, tr};
+pub mod flipper;
 pub mod ndef;
 pub mod reader;
 pub mod sim;
