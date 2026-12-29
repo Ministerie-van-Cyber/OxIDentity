@@ -516,7 +516,14 @@ impl App {
     fn top_bar(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
             ui.add_space(4.0);
-            ui.label(bold("OxIDentity", 19.0).color(ACCENT));
+            // The name is a way home: it takes you back to the start screen.
+            let home = ui
+                .add(egui::Label::new(bold("OxIDentity", 19.0).color(ACCENT)).sense(egui::Sense::click()))
+                .on_hover_cursor(egui::CursorIcon::PointingHand)
+                .on_hover_text(l("Naar projecten en sjablonen", "To projects and templates"));
+            if home.clicked() && self.tab != Tab::Start {
+                self.guarded(After::Show(Tab::Start));
+            }
             ui.add_space(12.0);
             if self.tab == Tab::Start {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.personal(ui));

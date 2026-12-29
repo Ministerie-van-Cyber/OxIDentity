@@ -20,6 +20,10 @@ pub struct Start {
     scanned: bool,
     query: String,
     all: bool,
+    /// The project folder's own subfolders, newest listing wins.
+    folders: Vec<String>,
+    /// The name being typed for a new folder, while the box is open.
+    new_folder: Option<String>,
 }
 
 struct Listed {
@@ -66,6 +70,7 @@ impl Start {
                     self.projects.retain(|p| l.contains(&p.entry.path));
                     self.order = l;
                 }
+                Found::Folders(f) => self.folders = f,
                 Found::Entry(mut e) => {
                     let load = |p| ctx.load_texture(&e.name, canvas::to_image(&p), Default::default());
                     let picture = e.picture.take().map(load);
@@ -115,7 +120,34 @@ impl App {
                 if ui.button(l("Projectmap", "Project folder")).clicked() {
                     self.show_folder();
                 }
+                if ui.button(l("Nieuwe map…", "New folder…")).clicked() {
+                    self.start.new_folder = Some(String::new());
+                }
             });
+            // The box to name a new folder, when it is open.
+            let (mut make, mut cancel) = (false, false);
+            if let Some(name) = self.start.new_folder.as_mut() {
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    ui.label(l("Naam van de map:", "Folder name:"));
+                    let box_ = ui.add(egui::TextEdit::singleline(name).desired_width(200.0));
+                    box_.request_focus();
+                    let enter = box_.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                    if ui.button(l("Maken", "Create")).clicked() || enter {
+                        make = true;
+                    }
+                    if ui.button(l("Annuleren", "Cancel")).clicked() {
+                        cancel = true;
+                    }
+                });
+            }
+            if make {
+                if let Some(name) = self.start.new_folder.take() {
+                    self.make_folder(&name);
+                }
+            } else if cancel {
+                self.start.new_folder = None;
+            }
             ui.add_space(14.0);
             egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 let q = self.start.query.trim().to_lowercase();
@@ -165,10 +197,25 @@ impl App {
             Err(_) => self.message = Some((l("Projectmap", "Project folder").into(), d.display().to_string())),
         }
     }
+
+    /// Make a new folder in the project folder to sort projects into.
+    fn make_folder(&mut self, name: &str) {
+        let name = name.trim();
+        if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\']) {
+            return self.error(l("Geef de map een naam zonder / of \\.", "Give the folder a name without / or \\."));
+        }
+        let Some(root) = library::folder() else {
+            return self.error(l("De projectmap kan niet worden gemaakt.", "The project folder cannot be made."));
+        };
+        match std::fs::create_dir_all(root.join(name)) {
+            Ok(()) => self.start.rescan(),
+            Err(e) => self.error(e),
+        }
+    }
 }
 
 fn projects(ui: &mut egui::Ui, start: &mut Start, pick: &mut Option<Pick>) {
-    if start.projects.is_empty() {
+    if start.projects.is_empty() && start.folders.is_empty() {
         hint(
             ui,
             l(
@@ -178,19 +225,43 @@ fn projects(ui: &mut egui::Ui, start: &mut Start, pick: &mut Option<Pick>) {
         );
         return;
     }
-    // Two rows, so the templates stay in sight.
+    // Projects straight in the folder, two rows so the folders and templates stay in sight.
     let columns = ((ui.available_width() + GAP) / (TILE.x + GAP)).floor().max(1.0) as usize;
+    let top_len = start.projects.iter().filter(|p| p.entry.group.is_none()).count();
     let some = if start.all { usize::MAX } else { columns * 2 };
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing = vec2(GAP, GAP);
-        for p in start.projects.iter().take(some) {
+        for p in start.projects.iter().filter(|p| p.entry.group.is_none()).take(some) {
             project(ui, p, pick);
         }
     });
-    if start.projects.len() > some {
+    if top_len > some {
         ui.add_space(8.0);
-        if ui.button(tr!("Alle {} projecten tonen", "Show all {} projects", start.projects.len())).clicked() {
+        if ui.button(tr!("Alle {} projecten tonen", "Show all {} projects", top_len)).clicked() {
             start.all = true;
+        }
+    }
+    // One section per project folder, so people can sort their own work.
+    for folder in &start.folders {
+        ui.add_space(18.0);
+        ui.label(bold(folder, 19.0));
+        ui.add_space(8.0);
+        let mut any = false;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(GAP, GAP);
+            for p in start.projects.iter().filter(|p| p.entry.group.as_deref() == Some(folder.as_str())) {
+                project(ui, p, pick);
+                any = true;
+            }
+        });
+        if !any {
+            hint(
+                ui,
+                l(
+                    "Nog geen projecten in deze map. Sla hier een project op of sleep er een naartoe.",
+                    "No projects in this folder yet. Save a project here or drag one in.",
+                ),
+            );
         }
     }
 }
