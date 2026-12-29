@@ -24,6 +24,10 @@ pub struct Person {
 pub struct Entry {
     pub path: PathBuf,
     pub name: String,
+    /// The project folder it sits in, if any: the first subfolder under the
+    /// projects folder. `None` for projects straight in the folder or opened
+    /// from elsewhere.
+    pub group: Option<String>,
     pub modified: SystemTime,
     pub size_mm: (f32, f32),
     /// Number of kinds of card.
@@ -37,6 +41,8 @@ pub struct Entry {
 pub enum Found {
     /// All projects there are, newest first.
     List(Vec<PathBuf>),
+    /// The project folder's own subfolders, by name, so even empty ones show.
+    Folders(Vec<String>),
     /// One that is new or has changed.
     Entry(Box<Entry>),
 }
@@ -51,11 +57,47 @@ fn modified(p: &Path) -> Option<SystemTime> {
     if m.is_file() { m.modified().ok() } else { None }
 }
 
+fn is_project(p: &Path) -> bool {
+    p.extension().is_some_and(|e| e == "roest" || e == "kevcard")
+}
+
+/// Collect project files in `dir` and its subfolders, a few levels deep, so
+/// people can sort their projects into their own folders.
+fn walk(dir: &Path, depth: u32, out: &mut Vec<PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for e in entries.flatten() {
+        let p = e.path();
+        let hidden = p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.'));
+        if hidden {
+            continue;
+        }
+        if p.is_dir() {
+            if depth > 0 {
+                walk(&p, depth - 1, out);
+            }
+        } else if is_project(&p) {
+            out.push(p);
+        }
+    }
+}
+
+/// The project folder a file sits in: the first subfolder under `root`, or
+/// `None` when the file is straight in `root` or lives somewhere else.
+fn group_of(path: &Path, root: Option<&Path>) -> Option<String> {
+    let rel = path.strip_prefix(root?).ok()?;
+    let mut parts = rel.components();
+    let first = parts.next()?;
+    // Only a folder if there is something after it (the file itself).
+    parts.next().map(|_| first.as_os_str().to_string_lossy().into_owned())
+}
+
 pub fn scan(folder: Option<&Path>, recent: &[PathBuf], known: &BTreeMap<PathBuf, SystemTime>, out: &dyn Fn(Found)) {
-    let is_project = |p: &PathBuf| p.extension().is_some_and(|e| e == "roest" || e == "kevcard");
-    let inside = folder.and_then(|d| std::fs::read_dir(d).ok()).into_iter().flatten().flatten().map(|e| e.path());
+    let mut inside = vec![];
+    if let Some(d) = folder {
+        walk(d, 4, &mut inside);
+    }
     let mut all: Vec<(SystemTime, PathBuf)> = vec![];
-    for p in inside.chain(recent.iter().cloned()).filter(is_project) {
+    for p in inside.into_iter().chain(recent.iter().cloned()).filter(|p| is_project(p)) {
         if !all.iter().any(|(_, q)| *q == p)
             && let Some(t) = modified(&p)
         {
@@ -64,21 +106,35 @@ pub fn scan(folder: Option<&Path>, recent: &[PathBuf], known: &BTreeMap<PathBuf,
     }
     all.sort_by(|a, b| b.cmp(a));
     out(Found::List(all.iter().map(|(_, p)| p.clone()).collect()));
+    if let Some(d) = folder {
+        let mut dirs: Vec<String> = std::fs::read_dir(d)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().is_dir())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| !n.starts_with('.'))
+            .collect();
+        dirs.sort_by_key(|s| s.to_lowercase());
+        out(Found::Folders(dirs));
+    }
     let mut r = None;
     for (t, p) in all {
         if known.get(&p) != Some(&t) {
-            out(Found::Entry(Box::new(read(p, t, r.get_or_insert_with(Renderer::new)))));
+            let group = group_of(&p, folder);
+            out(Found::Entry(Box::new(read(p, group, t, r.get_or_insert_with(Renderer::new)))));
         }
     }
 }
 
-fn read(path: PathBuf, modified: SystemTime, r: &mut Renderer) -> Entry {
+fn read(path: PathBuf, group: Option<String>, modified: SystemTime, r: &mut Renderer) -> Entry {
     let stem = path.file_stem().unwrap_or_default().to_string_lossy().into_owned();
     let Ok(b) = file::peek(&path) else {
         return Entry {
             cards: 0,
             path,
             name: stem,
+            group,
             modified,
             size_mm: (85.6, 54.0),
             people: vec![],
@@ -102,6 +158,7 @@ fn read(path: PathBuf, modified: SystemTime, r: &mut Renderer) -> Entry {
         .collect();
     Entry {
         modified,
+        group,
         name: if b.name.trim().is_empty() { stem } else { b.name.clone() },
         cards: b.cards.len(),
         size_mm: p.size_mm,
@@ -137,6 +194,10 @@ mod tests {
         file::save(&Bundle { name: "Club".into(), cards: vec![Project::default(), p] }, &a).unwrap();
         std::fs::write(d.path().join("kapot.roest"), "x").unwrap();
         std::fs::write(d.path().join("brief.txt"), "x").unwrap();
+        // A project in a subfolder: its own group.
+        std::fs::create_dir(d.path().join("Werk")).unwrap();
+        file::save(&Bundle { name: "Baas".into(), cards: vec![Project::default()] }, &d.path().join("Werk/b.roest"))
+            .unwrap();
 
         let seen = RefCell::new((vec![], vec![]));
         let run = |known: &BTreeMap<_, _>| {
@@ -146,20 +207,25 @@ mod tests {
             scan(Some(d.path()), &recent, known, &|f| match f {
                 Found::List(l) => seen.borrow_mut().0 = l,
                 Found::Entry(e) => seen.borrow_mut().1.push(*e),
+                Found::Folders(_) => {}
             });
         };
         run(&BTreeMap::new());
         let known: BTreeMap<_, _> = {
             let s = seen.borrow();
-            assert_eq!((s.0.len(), s.1.len()), (2, 2));
+            assert_eq!((s.0.len(), s.1.len()), (3, 3));
             let club = s.1.iter().find(|e| e.name == "Club").unwrap();
             assert_eq!((club.people.len(), club.printed), (2, 1));
+            assert_eq!(club.group, None);
             assert_eq!(club.search("piet 2026").map(|p| (p.card, p.index)).collect::<Vec<_>>(), [(1, 1)]);
             assert_eq!(club.search("jan piet").count(), 0);
             assert!(s.1.iter().any(|e| e.name == "kapot" && e.picture.is_none()));
+            // The subfolder project is grouped under its folder.
+            let baas = s.1.iter().find(|e| e.name == "Baas").unwrap();
+            assert_eq!(baas.group.as_deref(), Some("Werk"));
             s.1.iter().map(|e| (e.path.clone(), e.modified)).collect()
         };
         run(&known);
-        assert_eq!((seen.borrow().0.len(), seen.borrow().1.len()), (2, 0));
+        assert_eq!((seen.borrow().0.len(), seen.borrow().1.len()), (3, 0));
     }
 }
