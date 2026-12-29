@@ -41,6 +41,13 @@ pub fn prepare(p: &Project, record: Option<&Record>, number: usize) -> Result<Pr
     Ok(Prepared { ndef, blocks })
 }
 
+/// The NDEF message a design would write for this record, so it can be exported
+/// to another tool (such as a Flipper Zero `.nfc` file). `None` when the design
+/// has no NFC content.
+pub fn ndef_message(p: &Project, record: Option<&Record>, number: usize) -> Result<Option<Vec<u8>>, String> {
+    Ok(prepare(p, record, number)?.ndef)
+}
+
 /// Write one card. Returns its serial number.
 pub fn encode(t: &mut dyn Transport, p: &Project, record: Option<&Record>, number: usize) -> Result<String, String> {
     let mut card = Card::new(t);
